@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KENBAK-1</title>
+<meta name="claude:search" content="An emulator of the 1971 KENBAK-1, often called the first personal computer. Interactive front panel with data lamps, pushbuttons and power switch, plus an assembler, disassembly, registers and memory view. Enter programs with buttons like in 1971 or assemble them from text.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#ece9dd;--panel:#dedacb;--ink:#1c1b17;--dim:#777362;--line:#b4af9a;--on:#d8321c;--ok:#1f7a45;--hl:#ffd84a;--hlink:#1c1b17;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14130f;--panel:#1f1d17;--ink:#e8e4d0;--dim:#8b8670;--line:#3c392d;--on:#ff5a3c;--ok:#5fd68a;--hl:#e8c53a;--hlink:#14130f}}
+:root[data-theme="dark"]{--bg:#14130f;--panel:#1f1d17;--ink:#e8e4d0;--dim:#8b8670;--line:#3c392d;--on:#ff5a3c;--ok:#5fd68a;--hl:#e8c53a;--hlink:#14130f}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.wrap{max-width:1000px;margin:0 auto;padding:18px 14px 40px}
+h1{font-size:20px;margin:0 0 2px}.sub{color:var(--dim);margin:0 0 14px}
+.box{background:var(--panel);border:2px solid var(--line);padding:10px 12px;min-width:0}
+.box h2{font-size:12px;color:var(--dim);margin:0 0 8px;font-weight:400;letter-spacing:.04em}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.fp{overflow-x:auto}#fp{display:block;width:100%;min-width:640px;height:auto;user-select:none;touch-action:manipulation}
+#fp text{font-family:"JetBrains Mono",ui-monospace,monospace}
+.lamp{fill:#4a1710;stroke:#220a06;stroke-width:2}.lamp.on{fill:#ff3a22;filter:drop-shadow(0 0 7px #ff3a22)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);padding:5px 10px;border-radius:0}
+button{cursor:pointer}button:hover{border-color:var(--ink)}button:active{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:2px solid var(--hl);outline-offset:1px}
+label{display:flex;gap:6px;align-items:center;color:var(--dim)}
+.oct{font-size:13px;color:var(--dim)}.oct b{color:var(--ink);font-weight:700}
+table{border-collapse:collapse;width:100%}td,th{padding:2px 6px;text-align:left;font-weight:400}th{color:var(--dim);font-size:12px}
+.dl{display:grid;grid-template-columns:44px 70px 1fr;padding:1px 4px;white-space:nowrap}.dl.pc{background:var(--hl);color:var(--hlink)}
+textarea{width:100%;height:210px;resize:vertical;display:block;tab-size:4}
+pre{margin:8px 0 0;white-space:pre-wrap;font:inherit;max-height:190px;overflow:auto}.err{color:var(--on)}
+.mem{display:grid;grid-template-columns:38px repeat(8,1fr);max-height:420px;overflow:auto;text-align:center}
+.mem div{padding:1px 0}.mem .r{color:var(--dim);text-align:left;font-size:12px}
+.mem .sp{color:var(--ok)}.mem .p{background:var(--hl);color:var(--hlink)}.mem .z{color:var(--dim)}
+.hint{color:var(--dim);font-size:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<!-- <h1>KENBAK-1</h1> -->
+<!-- <p class="sub">1971 · 256 bytes · built from TTL chips, no microprocessor. Front panel, assembler and memory view.</p> -->
+
+<div class="box fp"><svg id="fp" viewBox="0 0 800 396" role="img" aria-label="KENBAK-1 front panel with eight data lamps, four control lamps, data pushbuttons and control pushbuttons"></svg></div>
+<div class="bar">
+ <span class="oct">LAMPS (OCTAL) <b id="lampOct">000</b></span>
+ <label>SPEED <select id="spd"><option value="1000">REAL (~1,000 IPS)</option><option value="30000">FAST</option><option value="600000">TURBO</option></select></label>
+ <button id="bStep" title="Shortcut: S">STEP ONE INSTRUCTION</button>
+ <span class="oct" id="stat"></span>
+</div>
+
+<div class="grid">
+ <div class="box"><h2>REGISTERS (MEMORY LOCATIONS 000-003)</h2><table id="regs"></table>
+  <h2 style="margin-top:10px">NEXT INSTRUCTIONS</h2><div id="dis"></div></div>
+ <div class="box"><h2>MEMORY · OCTAL</h2><div class="mem" id="mem"></div></div>
+</div>
+
+<div class="box" style="margin-top:14px">
+ <h2>ASSEMBLER</h2>
+ <div class="bar" style="margin:0 0 8px"><label>EXAMPLE <select id="ex"></select></label>
+  <button id="bAsm">ASSEMBLE + LOAD</button><button id="bWipe">CLEAR MEMORY</button></div>
+ <textarea id="src" spellcheck="false" aria-label="Assembly source"></textarea>
+ <pre id="lst"></pre>
+ <div class="hint">Programs load at 004 (000-003 are the registers). Numbers: 10 = decimal, 012 = octal, 0b101, 0x1F. Operands: #const · addr · (addr) · addr,X · (addr),X. Then press START on the panel.</div>
+</div>
+</div>
+
+<script src="kenbak.js"></script>
+<script>
+(function(){
+var KB=Kenbak,k=new KB.Kenbak1(),oct=KB.oct,$=function(i){return document.getElementById(i)},NS="http://www.w3.org/2000/svg",svg=$("fp");
+function el(t,a){var e=document.createElementNS(NS,t);for(var n in a)e.setAttribute(n,a[n]);svg.appendChild(e);return e}
+function txt(x,y,s,sz,c){var e=el("text",{x:x,y:y,"text-anchor":"middle","font-size":sz||11,"font-weight":700,fill:c||"#f4f1e6"});e.textContent=s}
+
+/* ---- front panel ---- */
+el("rect",{x:0,y:0,width:800,height:396,rx:14,fill:"#2a3f52"});
+el("rect",{x:12,y:12,width:776,height:372,rx:8,fill:"#7d97ab"});
+txt(70,60,"CONSOLE",12,"#17232d");txt(70,76,"DATA LAMPS",12,"#17232d");
+var dl=[],cl={},DX=function(i){return 170+i*68};
+for(var i=0;i<8;i++){var b=7-i;txt(DX(i),34,String(b),12,"#17232d");dl[b]=el("circle",{cx:DX(i),cy:62,r:12,class:"lamp"})}
+[["input","INPUT"],["address","ADDRESS"],["memory","MEMORY"],["run","RUN"]].forEach(function(c,i){
+ var x=DX(i*2)+34;txt(x,108,c[1],11,"#17232d");cl[c[0]]=el("circle",{cx:x,cy:130,r:9,class:"lamp"})});
+txt(70,200,"DATA",12,"#17232d");txt(70,216,"PUSHBUTTONS",12,"#17232d");
+var pressed={};
+function btn(x,y,label,fn,opt){opt=opt||{};var w=opt.w||46,r=el("rect",{x:x-w/2,y:y-17,width:w,height:34,rx:7,fill:opt.fill||"#f1ede0",stroke:"#3d5163","stroke-width":3,style:"cursor:pointer"});
+ var up=function(){r.setAttribute("fill",opt.fill||"#f1ede0");if(opt.onUp)opt.onUp()};
+ r.addEventListener("pointerdown",function(e){e.preventDefault();r.setAttribute("fill","#bdb7a2");fn();render()});
+ r.addEventListener("pointerup",up);r.addEventListener("pointerleave",up);
+ if(label)txt(x,y+36,label,opt.sz||11,"#17232d");return r}
+for(i=0;i<8;i++)(function(b){btn(DX(7-b),196,String(b),function(){k.pressData(b)},{sz:12})})(7-i);
+/* control buttons: name above-group labels */
+var Y=300;
+txt(60,Y-34,"INPUT",11,"#17232d");btn(60,Y,"CLEAR",function(){k.clear()},{w:58});
+txt(205,Y-34,"ADDRESS",11,"#17232d");btn(175,Y,"DISPLAY",function(){k.display()},{w:62,sz:10});btn(245,Y,"SET",function(){k.set()},{w:52});
+txt(390,Y-34,"MEMORY",11,"#17232d");btn(360,Y,"READ",function(){k.read()},{w:56});btn(425,Y,"STORE",function(){k.store()},{w:56});
+txt(575,Y-34,"RUN",11,"#17232d");btn(545,Y,"START",function(){if(held)k.stepOnce();else{k.start();go()}},{w:58,fill:"#9ac9a4"});
+var held=false;btn(615,Y,"STOP",function(){held=true;k.stop()},{w:58,fill:"#e0a79a",onUp:function(){held=false}});
+txt(715,Y-34,"POWER",11,"#17232d");
+var tk=el("rect",{x:690,y:Y-14,width:50,height:28,rx:14,fill:"#2a3f52",style:"cursor:pointer"}),kn=el("circle",{cx:725,cy:Y,r:11,fill:"#f1ede0",style:"cursor:pointer"});
+var tog=function(){k.power(!k.on);if(k.on)note("Power on: memory holds random data, like the real machine. Press START then STOP to initialize.");else note("");render()};
+tk.onclick=kn.onclick=tog;txt(715,Y+36,"OFF / ON",10,"#17232d");
+txt(400,380,"KENBAK-1",14,"#17232d");
+
+/* ---- run loop ---- */
+var last=0,acc=0,raf=0,msg="";
+function note(s){msg=s}
+function go(){cancelAnimationFrame(raf);last=performance.now();acc=0;raf=requestAnimationFrame(tick)}
+function tick(t){var ips=+$("spd").value;acc+=Math.min(t-last,100)/1000*ips;last=t;var n=Math.floor(acc);acc-=n;k.run(n);render();if(k.running)raf=requestAnimationFrame(tick)}
+$("bStep").onclick=function(){k.stepOnce();render()};
+document.addEventListener("keydown",function(e){if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return;if(e.key==="s"||e.key==="S")$("bStep").click()});
+
+/* ---- views ---- */
+var mem=$("mem"),cells=[];mem.appendChild(document.createElement("div"));
+for(i=0;i<8;i++){var h=document.createElement("div");h.className="r";h.textContent="+"+i;h.style.textAlign="center";mem.appendChild(h)}
+for(var r=0;r<32;r++){var rl=document.createElement("div");rl.className="r";rl.textContent=oct(r*8);mem.appendChild(rl);for(var c=0;c<8;c++){var d=document.createElement("div");mem.appendChild(d);cells.push(d)}}
+var SP={0:1,1:1,2:1,3:1,128:1,129:1,130:1,131:1,255:1};
+function render(){
+ var L=k.lamps(),m=k.mem;
+ for(var b=0;b<8;b++)dl[b].setAttribute("class","lamp"+((L.data>>b)&1?" on":""));
+ for(var n in cl)cl[n].setAttribute("class","lamp"+(L[n]?" on":""));
+ kn.setAttribute("cx",k.on?725:705);
+ $("lampOct").textContent=oct(L.data);
+ $("stat").textContent=(k.on?(k.running?"RUN STATE":"HALT STATE"):"POWER OFF")+" · "+k.steps+" INSTRUCTIONS"+(msg?" · "+msg:"");
+ var rows="<tr><th></th><th>OCTAL</th><th>DEC</th><th>SIGNED</th><th>CA OF</th></tr>";
+ ["A","B","X","P"].forEach(function(nm,j){var v=m[j],f=j<3?m[129+j]:0;
+  rows+="<tr><td>"+nm+"</td><td>"+oct(v)+"</td><td>"+v+"</td><td>"+(v>127?v-256:v)+"</td><td>"+(j<3?((f>>1)&1)+"  "+(f&1):"")+"</td></tr>"});
+ rows+="<tr><td>AR</td><td>"+oct(k.ar)+"</td><td>"+k.ar+"</td><td></td><td></td></tr>";
+ $("regs").innerHTML=rows;
+ var p=m[3],h="";for(var q=0;q<7;q++){var x=KB.disasm(m,p),by="";for(var j=0;j<x.len;j++)by+=oct(m[(p+j)&255])+" ";
+  h+='<div class="dl'+(q?"":" pc")+'"><span>'+oct(p)+"</span><span>"+by+"</span><span>"+x.text+"</span></div>";p=(p+x.len)&255}
+ $("dis").innerHTML=h;
+ for(var a=0;a<256;a++){var cc=cells[a];cc.textContent=oct(m[a]);cc.className=a===m[3]?"p":SP[a]?"sp":m[a]?"":"z"}
+}
+
+/* ---- assembler UI ---- */
+var EX={
+"COUNTER (the manual's example)":"; Adds 1 to B, shows B on the lamps, loops forever.\nloop: ADD B,#1\n      STORE B,OUTPUT\n      JPD UNC,loop",
+"3 + 4":"; Result appears on the lamps (00000111), then the machine halts.\n      LOAD A,#3\n      ADD A,#4\n      STORE A,OUTPUT\n      HALT",
+"LAMP SWEEP":"; One lit lamp rotates around the 8 data lamps.\n      LOAD A,#1\nloop: STORE A,OUTPUT\n      ROTL A1\n      JPD UNC,loop",
+"INPUT ECHO (use the data buttons while running)":"; Copies the data pushbuttons (location 377) to the lamps.\n; Use CLEAR to wipe the input between presses.\nloop: LOAD A,INPUT\n      STORE A,OUTPUT\n      JPD UNC,loop",
+"COUNT DOWN FROM 10":"; Counts 10,9,...,0 on the lamps, then halts.\n      LOAD A,#10\nloop: STORE A,OUTPUT\n      SUB A,#1\n      JPD A,NZ,loop\n      STORE A,OUTPUT\n      HALT"};
+var ex=$("ex");Object.keys(EX).forEach(function(n){var o=document.createElement("option");o.textContent=n;ex.appendChild(o)});
+ex.onchange=function(){$("src").value=EX[ex.value];$("bAsm").click()};
+$("bAsm").onclick=function(){var res=KB.assemble($("src").value),lst=$("lst");
+ if(!res.ok){lst.innerHTML='<span class="err">'+res.errors.join("\n").replace(/</g,"&lt;")+"</span>";return}
+ k.stop();KB.load(k,res);lst.textContent="ADDR  BYTES     SOURCE\n"+res.listing.join("\n")+"\n\nLoaded "+res.items.reduce(function(s,i){return s+i.bytes.length},0)+" bytes. P = "+oct(res.start)+". Press START.";
+ k.sel=null;note("");render()};
+$("bWipe").onclick=function(){k.stop();k.mem.fill(0);k.ar=0;k.steps=0;render()};
+$("src").value=EX[Object.keys(EX)[0]];$("bAsm").click();
+})();
+</script>
+</body>
+</html>
